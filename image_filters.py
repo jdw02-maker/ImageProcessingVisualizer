@@ -42,11 +42,25 @@ def apply_gaussian(image, sigma=2.0):
 
 
 # STEP 4: Sobel filter
-def apply_sobel(image):
+def apply_sobel(image, sigma=0.0, threshold=0.1):
 
     gray = prepare_image(image)
 
-    return filters.sobel(gray)
+    # Reduce noise before detecting edges
+    if sigma > 0:
+        gray = filters.gaussian(gray, sigma=sigma)
+
+    # Detect edges
+    response = filters.sobel(gray)
+
+    # Remove weak edge responses
+    response = np.where(
+        response >= threshold,
+        response,
+        0
+    )
+
+    return response
 
 
 # STEP 5: Sharpen filter
