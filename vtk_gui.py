@@ -83,30 +83,63 @@ def prepare_display(array, normalize=False):
     return img_as_ubyte(array)
 
 
+
 # STEP 4: Convert NumPy arrays into VTK images
 def numpy_to_image(array):
 
+    array = np.asarray(array)
+
+    # Convert pixel values to unsigned 8-bit integers
+    if array.dtype != np.uint8:
+        array = img_as_ubyte(np.clip(array, 0, 1))
+
+    # Convert grayscale images to three-channel RGB
+    if array.ndim == 2:
+        array = np.repeat(
+            array[:, :, None], 3, axis=2
+        )
+
+    elif array.ndim == 3 and array.shape[2] == 1:
+        array = np.repeat(array, 3, axis=2)
+
+    elif array.ndim == 3 and array.shape[2] == 4:
+        array = array[:, :, :3]
+
+    # Verify that the image is RGB
+    if array.ndim != 3 or array.shape[2] != 3:
+        raise ValueError("Unsupported image shape.")
+
+    # Correct image orientation for VTK
     array = np.flipud(array)
     array = np.ascontiguousarray(array)
 
     height, width = array.shape[:2]
 
-    if array.ndim == 3:
-        components = array.shape[2]
-    else:
-        components = 1
+    # Group RGB values for every pixel
+    pixels = array.reshape(-1, 3)
 
+    # Convert NumPy data into VTK data
     vtk_array = numpy_to_vtk(
-        array.reshape(-1, components),
+        num_array=pixels,
         deep=True,
         array_type=vtk.VTK_UNSIGNED_CHAR
     )
 
+    # Create the VTK image
     vtk_image = vtk.vtkImageData()
     vtk_image.SetDimensions(width, height, 1)
     vtk_image.GetPointData().SetScalars(vtk_array)
+    vtk_image.Modified()
+
+    # Debugging information
+    print("Array shape:", array.shape)
+    print("Pixel range:", array.min(), array.max())
+    print("Components:", vtk_array.GetNumberOfComponents())
+    print("VTK tuples:", vtk_array.GetNumberOfTuples())
 
     return vtk_image
+
+
 
 
 
@@ -151,7 +184,6 @@ def calculate_filter():
         )
 
         return prepare_display(result)
-
 
 
 # STEP 6: Create the initial VTK images

@@ -4,12 +4,17 @@ from skimage import color, filters, img_as_float
 
 
 # STEP 1: Prepare an image for processing
-def prepare_image(image):
+def prepare_image(image, grayscale=True):
 
     image = img_as_float(image)
 
+    # Remove alpha channel if present
     if image.ndim == 3:
-        return color.rgb2gray(image[:, :, :3])
+        image = image[:, :, :3]
+
+    # Convert to grayscale only when requested
+    if grayscale and image.ndim == 3:
+        image = color.rgb2gray(image)
 
     return image
 
@@ -33,11 +38,15 @@ def apply_gabor(image, frequency=0.15, angle=45):
 # STEP 3: Gaussian filter
 def apply_gaussian(image, sigma=2.0):
 
-    gray = prepare_image(image)
+    prepared = prepare_image(
+        image,
+        grayscale=False
+    )
 
     return filters.gaussian(
-        gray,
-        sigma=sigma
+        prepared,
+        sigma=sigma,
+        channel_axis=-1 if prepared.ndim == 3 else None
     )
 
 
@@ -63,13 +72,29 @@ def apply_sobel(image, sigma=0.0, threshold=0.1):
     return response
 
 
+
 # STEP 5: Sharpen filter
 def apply_sharpen(image, radius=1.0, amount=1.0):
 
-    gray = prepare_image(image)
-
-    return filters.unsharp_mask(
-        gray,
-        radius=radius,
-        amount=amount
+    # Prepare the original image
+    prepared = prepare_image(
+        image,
+        grayscale=False
     )
+
+    # Create a blurred version
+    blurred = filters.gaussian(
+        prepared,
+        sigma=radius,
+        channel_axis=-1 if prepared.ndim == 3 else None,
+        preserve_range=True
+    )
+
+    # Extract fine details
+    details = prepared - blurred
+
+    # Add enhanced details to the original
+    response = prepared + amount * details
+
+    # Keep pixel intensities within the valid range
+    return np.clip(response, 0.0, 1.0)
