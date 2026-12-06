@@ -6,6 +6,21 @@ from tkinter import Tk, filedialog, messagebox
 from skimage import io, img_as_ubyte
 from vtk.util.numpy_support import numpy_to_vtk
 
+
+# INTERFACE THEME
+THEME = {
+    "image_background": (0.082, 0.098, 0.122),
+    "controls_background": (0.125, 0.149, 0.184),
+    "button_inactive": (0.204, 0.239, 0.286),
+    "button_active": (0.145, 0.388, 0.651),
+    "button_border": (0.32, 0.37, 0.44),
+    "text_primary": (0.949, 0.957, 0.973),
+    "text_secondary": (0.65, 0.70, 0.77),
+    "accent": (0.376, 0.647, 0.980),
+    "slider_track": (0.28, 0.33, 0.40)
+}
+
+
 # Import our reusable filter functions
 from image_filters import (
     apply_gabor,
@@ -66,6 +81,14 @@ defaults = {
 
 parameters = defaults.copy()
 
+
+# Information about each filter
+filter_descriptions = {
+    "Gabor": "Detects directional textures and spatial frequencies.",
+    "Gaussian": "Smooths images and reduces high-frequency noise.",
+    "Sobel": "Detects boundaries through intensity gradients.",
+    "Sharpen": "Enhances fine details using unsharp masking."
+}
 
 # STEP 3: Prepare filtered images for display
 def prepare_display(array, normalize=False):
@@ -210,19 +233,20 @@ filtered_actor.GetProperty().SetColorLevel(127.5)
 # STEP 8: Create image renderers
 left_renderer = vtk.vtkRenderer()
 left_renderer.SetViewport(0, 0.40, 0.5, 1)
-left_renderer.SetBackground(0.15, 0.15, 0.15)
+left_renderer.SetBackground(*THEME["image_background"])
 left_renderer.AddActor(original_actor)
 
 right_renderer = vtk.vtkRenderer()
 right_renderer.SetViewport(0.5, 0.40, 1, 1)
-right_renderer.SetBackground(0.15, 0.15, 0.15)
+right_renderer.SetBackground(*THEME["image_background"])
 right_renderer.AddActor(filtered_actor)
 
 
 # STEP 9: Create the controls renderer
 controls_renderer = vtk.vtkRenderer()
 controls_renderer.SetViewport(0, 0, 1, 0.40)
-controls_renderer.SetBackground(0.10, 0.10, 0.10)
+controls_renderer.SetBackground(*THEME["controls_background"])
+
 
 
 # STEP 10: Create reusable text actors
@@ -236,8 +260,15 @@ def add_text(renderer, title, x, y, font_size):
     text.SetPosition(x, y)
 
     properties = text.GetTextProperty()
+
+    properties.SetFontFamilyToArial()
     properties.SetFontSize(font_size)
-    properties.SetColor(1, 1, 1)
+    properties.SetColor(*THEME["text_primary"])
+
+    properties.SetBold(False)
+    properties.SetItalic(False)
+    properties.SetShadow(False)
+
     properties.SetJustificationToCentered()
     properties.SetVerticalJustificationToTop()
 
@@ -249,37 +280,64 @@ def add_text(renderer, title, x, y, font_size):
 original_title = add_text(
     left_renderer,
     "Original: " + current_image,
-    0.5, 0.95, 32
+    0.5, 0.98, 24
 )
 
 filtered_title = add_text(
     right_renderer,
     "Gabor Response",
-    0.5, 0.95, 32
+    0.5, 0.98, 24
+)
+
+
+# Display image information
+original_info = add_text(
+    left_renderer,
+    "",
+    0.5, 0.055, 14
+)
+
+filtered_info = add_text(
+    right_renderer,
+    "",
+    0.5, 0.055, 14
+)
+
+original_info.GetTextProperty().SetColor(
+    *THEME["text_secondary"]
+)
+
+filtered_info.GetTextProperty().SetColor(
+    *THEME["text_secondary"]
 )
 
 image_instructions = add_text(
     controls_renderer,
     "Select an Image",
-    0.5, 0.98, 18
+    0.5, 0.98, 16
 )
 
 instructions = add_text(
     controls_renderer,
     "Select a Filter",
-    0.5, 0.72, 18
+    0.5, 0.76, 16
 )
+
 
 status_text = add_text(
     controls_renderer,
-    "Selected Filter: Gabor",
-    0.5, 0.43, 20
+    filter_descriptions[current_filter],
+    0.5, 0.50, 16
+)
+
+status_text.GetTextProperty().SetColor(
+    *THEME["text_secondary"]
 )
 
 
 # STEP 11: Create the application window
 window = vtk.vtkRenderWindow()
-window.SetWindowName("VTK Multifilter Image Visualizer")
+window.SetWindowName("Image Processing Studio")
 window.SetSize(1200, 800)
 window.StereoRenderOff()
 
@@ -302,16 +360,51 @@ def disable_default_char(obj, event):
 style.AddObserver("CharEvent", disable_default_char)
 
 
+
 # STEP 13: Configure shared cameras
-left_renderer.GetActiveCamera().ParallelProjectionOn()
-left_renderer.ResetCamera()
-left_renderer.GetActiveCamera().Zoom(0.85)
 
-right_renderer.SetActiveCamera(
-    left_renderer.GetActiveCamera()
-)
+def fit_images_to_view():
 
-right_renderer.ResetCameraClippingRange()
+    height, width = image.shape[:2]
+
+    camera = left_renderer.GetActiveCamera()
+
+    camera.ParallelProjectionOn()
+
+    # Calculate the available viewport dimensions
+    window_width, window_height = window.GetSize()
+
+    viewport_width = max(window_width * 0.5, 1)
+    viewport_height = max(window_height * 0.60, 1)
+
+    viewport_aspect = viewport_width / viewport_height
+
+    # Calculate the scale needed to fit the image
+    height_scale = height / 2
+    width_scale = width / (2 * viewport_aspect)
+
+    # Center the camera on the image
+    center_x = (width - 1) / 2
+    center_y = (height - 1) / 2
+
+    camera.SetFocalPoint(center_x, center_y, 0)
+    camera.SetPosition(center_x, center_y, 1000)
+    camera.SetViewUp(0, 1, 0)
+
+    # Fit the image with additional spacing
+    camera.SetParallelScale(
+        max(height_scale, width_scale) * 1.35
+    )
+
+    # Share the camera between both images
+    right_renderer.SetActiveCamera(camera)
+
+    left_renderer.ResetCameraClippingRange()
+    right_renderer.ResetCameraClippingRange()
+
+
+fit_images_to_view()
+
 
 
 # STEP 14: Create a reusable slider function
@@ -337,18 +430,40 @@ def create_slider(title, minimum, maximum,
         0.80, y_position
     )
 
+   
     # Slider appearance
     representation.SetSliderLength(0.025)
-    representation.SetSliderWidth(0.045)
-    representation.SetTubeWidth(0.012)
-    representation.SetEndCapLength(0.015)
-    representation.SetTitleHeight(0.045)
-    representation.SetLabelHeight(0.040)
+    representation.SetSliderWidth(0.035)
+    representation.SetTubeWidth(0.008)
+    representation.SetEndCapLength(0.010)
+    representation.SetEndCapWidth(0.025)
 
-    representation.GetTitleProperty().SetColor(1, 1, 1)
-    representation.GetLabelProperty().SetColor(1, 1, 1)
-    representation.GetSliderProperty().SetColor(0.3, 0.7, 1)
-    representation.GetTubeProperty().SetColor(0.5, 0.5, 0.5)
+    representation.SetTitleHeight(0.055)
+    representation.SetLabelHeight(0.050)
+
+    representation.GetTitleProperty().SetColor(
+        *THEME["text_primary"]
+    )
+
+    representation.GetLabelProperty().SetColor(
+        *THEME["text_primary"]
+    )
+
+    representation.GetSliderProperty().SetColor(
+        *THEME["accent"]
+    )
+
+    representation.GetTubeProperty().SetColor(
+        *THEME["slider_track"]
+    )
+
+    representation.GetCapProperty().SetColor(
+        *THEME["text_secondary"]
+    )
+
+    representation.GetSelectedProperty().SetColor(
+        *THEME["button_active"]
+    )
 
     # Create the interactive widget
     widget = vtk.vtkSliderWidget()
@@ -365,49 +480,49 @@ angle_slider = create_slider(
     "Orientation (degrees)",
     0, 180,
     parameters["angle"],
-    0.14, "%.0f"
+    0.13, "%.0f"
 )
 
 frequency_slider = create_slider(
     "Frequency (cycles/pixel)",
     0.05, 0.40,
     parameters["frequency"],
-    0.045, "%.2f"
+    0.055, "%.2f"
 )
 
 sigma_slider = create_slider(
     "Sigma (pixels)",
     0.5, 10,
     parameters["sigma"],
-    0.14, "%.1f"
+    0.13, "%.1f"
 )
 
 radius_slider = create_slider(
     "Radius (pixels)",
     0.5, 5,
     parameters["radius"],
-    0.14, "%.1f"
+    0.13, "%.1f"
 )
 
 amount_slider = create_slider(
     "Sharpening Amount",
     0, 4,
     parameters["amount"],
-    0.045, "%.1f"
+    0.055, "%.1f"
 )
 
 sobel_sigma_slider = create_slider(
     "Pre-smoothing (pixels)",
     0, 5,
     parameters["sobel_sigma"],
-    0.14, "%.1f"
+    0.13, "%.1f"
 )
 
 threshold_slider = create_slider(
     "Edge Threshold",
     0, 1,
     parameters["threshold"],
-    0.045, "%.2f"
+    0.055, "%.2f"
 )
 
 # STEP 16: Store all sliders in a dictionary
@@ -420,6 +535,34 @@ sliders = {
     "sobel_sigma": sobel_sigma_slider,
     "threshold": threshold_slider
 }
+
+
+# Update image dimensions and color information
+def update_image_info():
+
+    height, width = image.shape[:2]
+
+    original_mode = (
+        "RGB" if image.ndim == 3 else "Grayscale"
+    )
+
+    original_info.SetInput(
+        f"{width} x {height} pixels | {original_mode}"
+    )
+
+    # Determine the actual filtered image format
+    components = (
+        filtered_actor.GetInput()
+        .GetNumberOfScalarComponents()
+    )
+
+    filtered_mode = (
+        "RGB" if components == 3 else "Grayscale"
+    )
+
+    filtered_info.SetInput(
+        f"{width} x {height} pixels | {filtered_mode}"
+    )
 
 
 # STEP 17: Refresh the filtered image
@@ -437,7 +580,11 @@ def refresh_image():
         current_filter + " Response"
     )
 
+    update_image_info()
+
     window.Render()
+
+
 
 # STEP 17B: Switch between images
 
@@ -481,14 +628,16 @@ def select_image(path, name):
         current_filter + " Response"
     )
 
-    # Adjust camera for different image dimensions
-    left_renderer.ResetCamera()
-    left_renderer.GetActiveCamera().Zoom(0.85)
+        # Adjust camera for different image dimensions
+    fit_images_to_view()
 
-    right_renderer.ResetCameraClippingRange()
+    # Update image dimensions and color information
+    update_image_info()
 
+    # Highlight the selected image button
     update_button_colors()
 
+    # Redraw the application
     window.Render()
 
     # STEP 17C: Upload a custom image
@@ -572,7 +721,7 @@ def update_controls():
         amount_slider.EnabledOn()
 
     status_text.SetInput(
-        "Selected Filter: " + current_filter
+    filter_descriptions[current_filter]
     )
 
     window.Render()
@@ -669,22 +818,25 @@ filter_button_positions = {
 }
 
 
+
 # Create a reusable button
 def create_button(name, x, y):
 
     button = add_text(
         controls_renderer,
         name,
-        x, y, 20
+        x, y, 18
     )
 
     properties = button.GetTextProperty()
 
     properties.SetBold(True)
-    properties.SetBackgroundColor(0.25, 0.25, 0.25)
+    properties.SetBackgroundColor(*THEME["button_inactive"])
     properties.SetBackgroundOpacity(1.0)
+
     properties.SetFrame(True)
-    properties.SetFrameColor(0.5, 0.5, 0.5)
+    properties.SetFrameColor(*THEME["button_border"])
+    properties.SetFrameWidth(1)
 
     return button
 
@@ -693,7 +845,7 @@ def create_button(name, x, y):
 for name, position in image_button_positions.items():
 
     image_buttons[name] = create_button(
-        name, position, 0.85
+        name, position, 0.88
     )
 
 
@@ -701,8 +853,9 @@ for name, position in image_button_positions.items():
 for name, position in filter_button_positions.items():
 
     filter_buttons[name] = create_button(
-        name, position, 0.59
+        name, position, 0.65
     )
+
 
 
 # Highlight the selected image and filter
@@ -721,15 +874,14 @@ def update_button_colors():
         ):
 
             properties.SetBackgroundColor(
-                0.15, 0.40, 0.65
+                *THEME["button_active"]
             )
 
         else:
 
             properties.SetBackgroundColor(
-                0.25, 0.25, 0.25
+                *THEME["button_inactive"]
             )
-
 
     for name, button in filter_buttons.items():
 
@@ -738,13 +890,13 @@ def update_button_colors():
         if name == current_filter:
 
             properties.SetBackgroundColor(
-                0.15, 0.40, 0.65
+                *THEME["button_active"]
             )
 
         else:
 
             properties.SetBackgroundColor(
-                0.25, 0.25, 0.25
+                *THEME["button_inactive"]
             )
 
     window.Render()
@@ -836,12 +988,14 @@ style.AddObserver(
     mouse_callback
 )
 
+
 # STEP 22: Start the application
 window.Render()
 interactor.Initialize()
 
 update_controls()
 update_button_colors()
+update_image_info()
 
 window.Render()
 interactor.Start()
