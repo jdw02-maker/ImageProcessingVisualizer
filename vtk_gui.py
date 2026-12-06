@@ -2,6 +2,7 @@
 import vtk
 import numpy as np
 from pathlib import Path
+from tkinter import Tk, filedialog, messagebox
 from skimage import io, img_as_ubyte
 from vtk.util.numpy_support import numpy_to_vtk
 
@@ -14,9 +15,40 @@ from image_filters import (
 )
 
 
-# STEP 1: Load the original image
-image_path = Path(__file__).parent / "apple.jpg"
-image = io.imread(image_path)
+# STEP 1: Define and load available images
+
+project_folder = Path(__file__).resolve().parent
+
+preset_images = {
+    "Apple": project_folder / "apple.jpg",
+    "Tree": project_folder / "tree.jpg",
+    "Pikachu": project_folder / "pikachu.jpg"
+}
+
+current_image = "Apple"
+
+
+def load_image(path):
+
+    array = io.imread(path)
+
+    # Convert grayscale images to RGB
+    if array.ndim == 2:
+        array = np.repeat(array[:, :, None], 3, axis=2)
+
+    # Handle RGB and RGBA images
+    elif array.ndim == 3 and array.shape[2] in (3, 4):
+        array = array[:, :, :3]
+
+    else:
+        raise ValueError("Unsupported image format.")
+
+    return img_as_ubyte(array)
+
+
+# Load the default image
+image_path = preset_images[current_image]
+image = load_image(image_path)
 
 
 # STEP 2: Store the current filter and parameters
@@ -123,9 +155,8 @@ def calculate_filter():
 
 
 # STEP 6: Create the initial VTK images
-original_vtk = numpy_to_image(
-    img_as_ubyte(image[:, :, :3])
-)
+
+original_vtk = numpy_to_image(image)
 
 filtered_vtk = numpy_to_image(
     calculate_filter()
@@ -146,19 +177,19 @@ filtered_actor.GetProperty().SetColorLevel(127.5)
 
 # STEP 8: Create image renderers
 left_renderer = vtk.vtkRenderer()
-left_renderer.SetViewport(0, 0.30, 0.5, 1)
+left_renderer.SetViewport(0, 0.40, 0.5, 1)
 left_renderer.SetBackground(0.15, 0.15, 0.15)
 left_renderer.AddActor(original_actor)
 
 right_renderer = vtk.vtkRenderer()
-right_renderer.SetViewport(0.5, 0.30, 1, 1)
+right_renderer.SetViewport(0.5, 0.40, 1, 1)
 right_renderer.SetBackground(0.15, 0.15, 0.15)
 right_renderer.AddActor(filtered_actor)
 
 
 # STEP 9: Create the controls renderer
 controls_renderer = vtk.vtkRenderer()
-controls_renderer.SetViewport(0, 0, 1, 0.30)
+controls_renderer.SetViewport(0, 0, 1, 0.40)
 controls_renderer.SetBackground(0.10, 0.10, 0.10)
 
 
@@ -185,7 +216,7 @@ def add_text(renderer, title, x, y, font_size):
 
 original_title = add_text(
     left_renderer,
-    "Original Apple",
+    "Original: " + current_image,
     0.5, 0.95, 32
 )
 
@@ -195,16 +226,22 @@ filtered_title = add_text(
     0.5, 0.95, 32
 )
 
+image_instructions = add_text(
+    controls_renderer,
+    "Select an Image",
+    0.5, 0.98, 18
+)
+
 instructions = add_text(
     controls_renderer,
     "Select a Filter",
-    0.5, 0.98, 18
+    0.5, 0.72, 18
 )
 
 status_text = add_text(
     controls_renderer,
     "Selected Filter: Gabor",
-    0.5, 0.62, 20
+    0.5, 0.43, 20
 )
 
 
@@ -370,6 +407,89 @@ def refresh_image():
 
     window.Render()
 
+# STEP 17B: Switch between images
+
+def select_image(path, name):
+
+    global image, image_path, current_image
+
+    old_image = image
+
+    try:
+        image = load_image(path)
+
+        new_original = numpy_to_image(image)
+
+        new_filtered = numpy_to_image(
+            calculate_filter()
+        )
+
+    except Exception as exc:
+
+        image = old_image
+
+        messagebox.showerror(
+            "Image Error",
+            str(exc)
+        )
+
+        return
+
+    image_path = Path(path)
+    current_image = name
+
+    original_actor.SetInputData(new_original)
+    filtered_actor.SetInputData(new_filtered)
+
+    original_title.SetInput(
+        "Original: " + current_image
+    )
+
+    filtered_title.SetInput(
+        current_filter + " Response"
+    )
+
+    # Adjust camera for different image dimensions
+    left_renderer.ResetCamera()
+    left_renderer.GetActiveCamera().Zoom(0.85)
+
+    right_renderer.ResetCameraClippingRange()
+
+    update_button_colors()
+
+    window.Render()
+
+    # STEP 17C: Upload a custom image
+
+def open_image():
+
+    root = Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+
+    try:
+
+        selected = filedialog.askopenfilename(
+            parent=root,
+            title="Choose an image",
+            initialdir=str(project_folder),
+            filetypes=[
+                ("Image files",
+                 "*.jpg *.jpeg *.png *.bmp *.tif *.tiff"),
+                ("All files", "*.*")
+            ]
+        )
+
+        if selected:
+
+            select_image(
+                selected,
+                Path(selected).stem
+            )
+
+    finally:
+
+        root.destroy()
 
 # STEP 18: Respond to slider adjustments
 def update_filter(obj, event):
@@ -441,11 +561,14 @@ def reset_parameters():
 
 
 # STEP 21: Handle keyboard input
+
 def keyboard_callback(obj, event):
 
     global current_filter
 
     key = obj.GetKeySym().lower()
+
+    print("Key pressed:", key)
 
     if key == "1":
         current_filter = "Gabor"
@@ -460,8 +583,23 @@ def keyboard_callback(obj, event):
         current_filter = "Sharpen"
 
     elif key == "r":
-
         reset_parameters()
+        return
+
+    elif key == "a":
+        select_image(preset_images["Apple"], "Apple")
+        return
+
+    elif key == "t":
+        select_image(preset_images["Tree"], "Tree")
+        return
+
+    elif key == "p":
+        select_image(preset_images["Pikachu"], "Pikachu")
+        return
+
+    elif key == "o":
+        open_image()
         return
 
     else:
@@ -471,17 +609,26 @@ def keyboard_callback(obj, event):
     refresh_image()
     update_button_colors()
 
+
 interactor.AddObserver(
     "KeyPressEvent",
     keyboard_callback
 )
 
 
-# STEP 21B: Create clickable filter buttons
+# STEP 21B: Create clickable image and filter buttons
 
+image_buttons = {}
 filter_buttons = {}
 
-button_positions = {
+image_button_positions = {
+    "Apple": 0.15,
+    "Tree": 0.38,
+    "Pikachu": 0.62,
+    "Open Image": 0.85
+}
+
+filter_button_positions = {
     "Gabor": 0.15,
     "Gaussian": 0.32,
     "Sobel": 0.49,
@@ -490,12 +637,13 @@ button_positions = {
 }
 
 
-def create_filter_button(name, x):
+# Create a reusable button
+def create_button(name, x, y):
 
     button = add_text(
         controls_renderer,
         name,
-        x, 0.82, 20
+        x, y, 20
     )
 
     properties = button.GetTextProperty()
@@ -509,17 +657,47 @@ def create_filter_button(name, x):
     return button
 
 
-# Create all five buttons
-for name, position in button_positions.items():
+# Create image selection buttons
+for name, position in image_button_positions.items():
 
-    filter_buttons[name] = create_filter_button(
-        name,
-        position
+    image_buttons[name] = create_button(
+        name, position, 0.85
     )
 
 
-# Highlight the selected filter
+# Create filter selection buttons
+for name, position in filter_button_positions.items():
+
+    filter_buttons[name] = create_button(
+        name, position, 0.59
+    )
+
+
+# Highlight the selected image and filter
 def update_button_colors():
+
+    for name, button in image_buttons.items():
+
+        properties = button.GetTextProperty()
+
+        if (
+            name in preset_images
+            and image_path == preset_images[name]
+        ) or (
+            name == "Open Image"
+            and image_path not in preset_images.values()
+        ):
+
+            properties.SetBackgroundColor(
+                0.15, 0.40, 0.65
+            )
+
+        else:
+
+            properties.SetBackgroundColor(
+                0.25, 0.25, 0.25
+            )
+
 
     for name, button in filter_buttons.items():
 
@@ -540,6 +718,35 @@ def update_button_colors():
     window.Render()
 
 
+# Determine whether a button was clicked
+def button_clicked(button, x, y):
+
+    bounds = [0.0, 0.0, 0.0, 0.0]
+
+    button.GetBoundingBox(
+        controls_renderer,
+        bounds
+    )
+
+    position = (
+        button.GetPositionCoordinate()
+        .GetComputedDisplayValue(
+            controls_renderer
+        )
+    )
+
+    left = position[0] + bounds[0]
+    right = position[0] + bounds[1]
+
+    bottom = position[1] + bounds[2]
+    top = position[1] + bounds[3]
+
+    return (
+        left <= x <= right
+        and bottom <= y <= top
+    )
+
+
 # Respond to mouse clicks
 def mouse_callback(obj, event):
 
@@ -547,30 +754,30 @@ def mouse_callback(obj, event):
 
     x, y = interactor.GetEventPosition()
 
-    # Check whether the mouse clicked a button
+
+    # Check image selection buttons
+    for name, button in image_buttons.items():
+
+        if button_clicked(button, x, y):
+
+            if name == "Open Image":
+
+                open_image()
+
+            else:
+
+                select_image(
+                    preset_images[name],
+                    name
+                )
+
+            return
+
+
+    # Check filter selection buttons
     for name, button in filter_buttons.items():
 
-        bounds = [0.0, 0.0, 0.0, 0.0]
-
-        button.GetBoundingBox(
-            controls_renderer,
-            bounds
-        )
-
-        position = (
-            button.GetPositionCoordinate()
-            .GetComputedDisplayValue(
-                controls_renderer
-            )
-        )
-
-        left = position[0] + bounds[0]
-        right = position[0] + bounds[1]
-
-        bottom = position[1] + bounds[2]
-        top = position[1] + bounds[3]
-
-        if left <= x <= right and bottom <= y <= top:
+        if button_clicked(button, x, y):
 
             if name == "Reset":
 
@@ -586,6 +793,7 @@ def mouse_callback(obj, event):
             update_button_colors()
 
             return
+
 
     # Preserve normal mouse interaction
     obj.OnLeftButtonDown()
