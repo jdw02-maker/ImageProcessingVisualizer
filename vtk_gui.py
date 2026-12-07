@@ -739,7 +739,7 @@ def select_image(path, name):
 
     # STEP 17C: Upload a custom image
 
-def open_image():
+def upload_image():
 
     root = Tk()
     root.withdraw()
@@ -883,7 +883,7 @@ def keyboard_callback(obj, event):
         return
 
     elif key == "o":
-        open_image()
+        upload_image()
         return
 
     else:
@@ -909,7 +909,7 @@ image_button_positions = {
     "Apple": 0.15,
     "Tree": 0.38,
     "Pikachu": 0.62,
-    "Open Image": 0.85
+    "Upload Image": 0.85
 }
 
 filter_button_positions = {
@@ -972,7 +972,7 @@ def update_button_colors():
             name in preset_images
             and image_path == preset_images[name]
         ) or (
-            name == "Open Image"
+            name == "Upload Image"
             and image_path not in preset_images.values()
         ):
 
@@ -1047,9 +1047,9 @@ def mouse_callback(obj, event):
 
         if button_clicked(button, x, y):
 
-            if name == "Open Image":
+            if name == "Upload Image":
 
-                open_image()
+                upload_image()
 
             else:
 
