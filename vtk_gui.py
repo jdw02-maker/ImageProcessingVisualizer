@@ -1,6 +1,7 @@
 
 import vtk
 import numpy as np
+import math
 from pathlib import Path
 from tkinter import Tk, filedialog, messagebox
 from skimage import io, img_as_ubyte
@@ -17,7 +18,9 @@ THEME = {
     "text_primary": (0.949, 0.957, 0.973),
     "text_secondary": (0.65, 0.70, 0.77),
     "accent": (0.376, 0.647, 0.980),
-    "slider_track": (0.28, 0.33, 0.40)
+    "slider_track": (0.28, 0.33, 0.40),
+    "controls_background": (0.082, 0.098, 0.122),
+    "panel_background": (0.125, 0.149, 0.184),
 }
 
 
@@ -313,6 +316,85 @@ controls_renderer.SetViewport(0, 0, 1, 0.40)
 controls_renderer.SetBackground(*THEME["controls_background"])
 
 
+# STEP 9B: Create reusable rounded rectangles
+def create_rounded_rectangle(
+    renderer, x, y, width, height, color,
+    radius_x=0.009, radius_y=0.035
+):
+
+    points = vtk.vtkPoints()
+
+    # Define the four rounded corners
+    corners = [
+        (x + width - radius_x,
+         y + radius_y, -90, 0),
+
+        (x + width - radius_x,
+         y + height - radius_y, 0, 90),
+
+        (x + radius_x,
+         y + height - radius_y, 90, 180),
+
+        (x + radius_x,
+         y + radius_y, 180, 270)
+    ]
+
+    # Generate smooth curved corners
+    for cx, cy, start, end in corners:
+
+        for i in range(13):
+
+            angle = math.radians(
+                start + (end - start) * i / 12
+            )
+
+            px = cx + radius_x * math.cos(angle)
+            py = cy + radius_y * math.sin(angle)
+
+            points.InsertNextPoint(px, py, 0)
+
+    polygon = vtk.vtkPolygon()
+
+    polygon.GetPointIds().SetNumberOfIds(
+        points.GetNumberOfPoints()
+    )
+
+    for i in range(points.GetNumberOfPoints()):
+        polygon.GetPointIds().SetId(i, i)
+
+    cells = vtk.vtkCellArray()
+    cells.InsertNextCell(polygon)
+
+    geometry = vtk.vtkPolyData()
+    geometry.SetPoints(points)
+    geometry.SetPolys(cells)
+
+    coordinate = vtk.vtkCoordinate()
+    coordinate.SetCoordinateSystemToNormalizedViewport()
+
+    mapper = vtk.vtkPolyDataMapper2D()
+    mapper.SetInputData(geometry)
+    mapper.SetTransformCoordinate(coordinate)
+
+    actor = vtk.vtkActor2D()
+    actor.SetMapper(mapper)
+    actor.GetProperty().SetColor(*color)
+
+    renderer.AddViewProp(actor)
+
+    return actor
+
+# Create the main control panel
+control_panel = create_rounded_rectangle(
+    controls_renderer,
+    0.015,
+    0.015,
+    0.97,
+    0.98,
+    THEME["panel_background"],
+    radius_x=0.012,
+    radius_y=0.045
+)
 
 # STEP 10: Create reusable text actors
 def add_text(renderer, title, x, y, font_size):
@@ -900,55 +982,93 @@ interactor.AddObserver(
 )
 
 
-# STEP 21B: Create clickable image and filter buttons
+
+# STEP 21B: Create modern clickable image and filter buttons
 
 image_buttons = {}
 filter_buttons = {}
 
+# Define image button positions
 image_button_positions = {
-    "Apple": 0.15,
+    "Apple": 0.14,
     "Tree": 0.38,
     "Pikachu": 0.62,
-    "Upload Image": 0.85
+    "Upload Image": 0.86
 }
 
+# Define filter button positions
 filter_button_positions = {
-    "Gabor": 0.15,
-    "Gaussian": 0.32,
-    "Sobel": 0.49,
-    "Sharpen": 0.66,
-    "Reset": 0.85
+    "Gabor": 0.12,
+    "Gaussian": 0.31,
+    "Sobel": 0.50,
+    "Sharpen": 0.69,
+    "Reset": 0.88
 }
 
 
-
-# Create a reusable button
+# Create a reusable modern button
 def create_button(name, x, y):
 
-    button = add_text(
+    # Set consistent button widths
+    if name in image_button_positions:
+        width = 0.22
+    else:
+        width = 0.17
+
+    height = 0.095
+
+    left = x - width / 2
+    bottom = y - height
+
+    # Create rounded button background
+    background = create_rounded_rectangle(
         controls_renderer,
-        name,
-        x, y, 18
+        left,
+        bottom,
+        width,
+        height,
+        THEME["button_inactive"]
     )
 
-    properties = button.GetTextProperty()
+    # Create centered button text
+    label = add_text(
+        controls_renderer,
+        name,
+        x,
+        bottom + height / 2,
+        16
+    )
+
+    properties = label.GetTextProperty()
 
     properties.SetBold(True)
-    properties.SetBackgroundColor(*THEME["button_inactive"])
-    properties.SetBackgroundOpacity(1.0)
+    properties.SetBackgroundOpacity(0.0)
+    properties.SetFrame(False)
+    properties.SetVerticalJustificationToCentered()
 
-    properties.SetFrame(True)
-    properties.SetFrameColor(*THEME["button_border"])
-    properties.SetFrameWidth(1)
+    # Draw text above the background
+    label.SetLayerNumber(1)
 
-    return button
+    # Store button components and clickable boundaries
+    return {
+        "background": background,
+        "label": label,
+        "bounds": (
+            left,
+            bottom,
+            left + width,
+            bottom + height
+        )
+    }
 
 
 # Create image selection buttons
 for name, position in image_button_positions.items():
 
     image_buttons[name] = create_button(
-        name, position, 0.88
+        name,
+        position,
+        0.88
     )
 
 
@@ -956,51 +1076,48 @@ for name, position in image_button_positions.items():
 for name, position in filter_button_positions.items():
 
     filter_buttons[name] = create_button(
-        name, position, 0.65
+        name,
+        position,
+        0.65
     )
-
 
 
 # Highlight the selected image and filter
 def update_button_colors():
 
+    # Update image button colors
     for name, button in image_buttons.items():
 
-        properties = button.GetTextProperty()
-
-        if (
+        selected = (
             name in preset_images
             and image_path == preset_images[name]
         ) or (
             name == "Upload Image"
             and image_path not in preset_images.values()
-        ):
+        )
 
-            properties.SetBackgroundColor(
-                *THEME["button_active"]
-            )
+        color = (
+            THEME["button_active"]
+            if selected
+            else THEME["button_inactive"]
+        )
 
-        else:
+        button["background"].GetProperty().SetColor(
+            *color
+        )
 
-            properties.SetBackgroundColor(
-                *THEME["button_inactive"]
-            )
-
+    # Update filter button colors
     for name, button in filter_buttons.items():
 
-        properties = button.GetTextProperty()
+        color = (
+            THEME["button_active"]
+            if name == current_filter
+            else THEME["button_inactive"]
+        )
 
-        if name == current_filter:
-
-            properties.SetBackgroundColor(
-                *THEME["button_active"]
-            )
-
-        else:
-
-            properties.SetBackgroundColor(
-                *THEME["button_inactive"]
-            )
+        button["background"].GetProperty().SetColor(
+            *color
+        )
 
     window.Render()
 
@@ -1008,29 +1125,24 @@ def update_button_colors():
 # Determine whether a button was clicked
 def button_clicked(button, x, y):
 
-    bounds = [0.0, 0.0, 0.0, 0.0]
+    origin_x, origin_y = controls_renderer.GetOrigin()
 
-    button.GetBoundingBox(
-        controls_renderer,
-        bounds
-    )
+    width, height = controls_renderer.GetSize()
 
-    position = (
-        button.GetPositionCoordinate()
-        .GetComputedDisplayValue(
-            controls_renderer
-        )
-    )
+    if width <= 0 or height <= 0:
+        return False
 
-    left = position[0] + bounds[0]
-    right = position[0] + bounds[1]
+    # Convert mouse position to viewport coordinates
+    nx = (x - origin_x) / width
+    ny = (y - origin_y) / height
 
-    bottom = position[1] + bounds[2]
-    top = position[1] + bounds[3]
+    # Retrieve button boundaries
+    left, bottom, right, top = button["bounds"]
 
+    # Check whether the mouse is inside the button
     return (
-        left <= x <= right
-        and bottom <= y <= top
+        left <= nx <= right
+        and bottom <= ny <= top
     )
 
 
@@ -1040,7 +1152,6 @@ def mouse_callback(obj, event):
     global current_filter
 
     x, y = interactor.GetEventPosition()
-
 
     # Check image selection buttons
     for name, button in image_buttons.items():
@@ -1059,7 +1170,6 @@ def mouse_callback(obj, event):
                 )
 
             return
-
 
     # Check filter selection buttons
     for name, button in filter_buttons.items():
@@ -1081,11 +1191,11 @@ def mouse_callback(obj, event):
 
             return
 
-
     # Preserve normal mouse interaction
     obj.OnLeftButtonDown()
 
 
+# Connect mouse clicks to the callback
 style.AddObserver(
     "LeftButtonPressEvent",
     mouse_callback
