@@ -242,6 +242,71 @@ right_renderer.SetBackground(*THEME["image_background"])
 right_renderer.AddActor(filtered_actor)
 
 
+# STEP 8B: Create grayscale intensity legend
+
+gray_lookup = vtk.vtkLookupTable()
+
+gray_lookup.SetNumberOfTableValues(256)
+gray_lookup.SetTableRange(0.0, 1.0)
+
+gray_lookup.Build()
+
+# Assign grayscale colors from black to white
+for i in range(256):
+
+    intensity = i / 255.0
+
+    gray_lookup.SetTableValue(
+        i,
+        intensity,
+        intensity,
+        intensity,
+        1.0
+    )
+
+
+# Create the intensity legend
+scalar_bar = vtk.vtkScalarBarActor()
+
+scalar_bar.SetLookupTable(gray_lookup)
+scalar_bar.SetTitle("Response")
+scalar_bar.SetNumberOfLabels(3)
+scalar_bar.SetLabelFormat("%.1f")
+
+scalar_bar.SetOrientationToVertical()
+
+# Position the legend beside the filtered image
+scalar_bar.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+
+scalar_bar.SetPosition(0.85, 0.30)
+scalar_bar.SetWidth(0.10)
+scalar_bar.SetHeight(0.40)
+scalar_bar.SetBarRatio(0.25)
+
+# Add spacing around legend text
+scalar_bar.SetVerticalTitleSeparation(10)
+scalar_bar.SetTextPad(5)
+
+# Style the legend text
+scalar_bar.UnconstrainedFontSizeOn()
+scalar_bar.GetTitleTextProperty().SetFontSize(13)
+scalar_bar.GetTitleTextProperty().SetColor(
+    *THEME["text_primary"]
+)
+
+scalar_bar.GetLabelTextProperty().SetFontSize(12)
+scalar_bar.GetLabelTextProperty().SetColor(
+    *THEME["text_secondary"]
+)
+
+scalar_bar.GetTitleTextProperty().SetBold(False)
+scalar_bar.GetTitleTextProperty().SetItalic(False)
+
+scalar_bar.GetLabelTextProperty().SetBold(False)
+scalar_bar.GetLabelTextProperty().SetItalic(False)
+
+right_renderer.AddViewProp(scalar_bar)
+
 # STEP 9: Create the controls renderer
 controls_renderer = vtk.vtkRenderer()
 controls_renderer.SetViewport(0, 0, 1, 0.40)
@@ -311,27 +376,41 @@ filtered_info.GetTextProperty().SetColor(
     *THEME["text_secondary"]
 )
 
+
+# Step 1: Image selection instructions
 image_instructions = add_text(
     controls_renderer,
-    "Select an Image",
+    "Step 1: Choose a picture",
     0.5, 0.98, 16
 )
 
+# Step 2: Filter selection instructions
 instructions = add_text(
     controls_renderer,
-    "Select a Filter",
+    "Step 2: Choose a filter",
     0.5, 0.76, 16
 )
 
-
+# Dynamic filter description
 status_text = add_text(
     controls_renderer,
-    filter_descriptions[current_filter],
-    0.5, 0.50, 16
+    "How this works: " + filter_descriptions[current_filter],
+    0.5, 0.53, 15
 )
 
 status_text.GetTextProperty().SetColor(
     *THEME["text_secondary"]
+)
+
+# Step 3: Slider instructions
+slider_instructions = add_text(
+    controls_renderer,
+    "Step 3: Adjust the sliders and have fun!",
+    0.5, 0.44, 16
+)
+
+slider_instructions.GetTextProperty().SetColor(
+    *THEME["text_primary"]
 )
 
 
@@ -438,8 +517,8 @@ def create_slider(title, minimum, maximum,
     representation.SetEndCapLength(0.010)
     representation.SetEndCapWidth(0.025)
 
-    representation.SetTitleHeight(0.055)
-    representation.SetLabelHeight(0.050)
+    representation.SetTitleHeight(0.045)
+    representation.SetLabelHeight(0.040)
 
     representation.GetTitleProperty().SetColor(
         *THEME["text_primary"]
@@ -480,49 +559,49 @@ angle_slider = create_slider(
     "Orientation (degrees)",
     0, 180,
     parameters["angle"],
-    0.13, "%.0f"
+    0.12, "%.0f"
 )
 
 frequency_slider = create_slider(
     "Frequency (cycles/pixel)",
     0.05, 0.40,
     parameters["frequency"],
-    0.055, "%.2f"
+    0.05, "%.2f"
 )
 
 sigma_slider = create_slider(
     "Sigma (pixels)",
     0.5, 10,
     parameters["sigma"],
-    0.13, "%.1f"
+    0.12, "%.1f"
 )
 
 radius_slider = create_slider(
     "Radius (pixels)",
     0.5, 5,
     parameters["radius"],
-    0.13, "%.1f"
+    0.12, "%.1f"
 )
 
 amount_slider = create_slider(
     "Sharpening Amount",
     0, 4,
     parameters["amount"],
-    0.055, "%.1f"
+    0.05, "%.1f"
 )
 
 sobel_sigma_slider = create_slider(
     "Pre-smoothing (pixels)",
     0, 5,
     parameters["sobel_sigma"],
-    0.13, "%.1f"
+    0.12, "%.1f"
 )
 
 threshold_slider = create_slider(
     "Edge Threshold",
     0, 1,
     parameters["threshold"],
-    0.055, "%.2f"
+    0.05, "%.2f"
 )
 
 # STEP 16: Store all sliders in a dictionary
@@ -535,6 +614,7 @@ sliders = {
     "sobel_sigma": sobel_sigma_slider,
     "threshold": threshold_slider
 }
+
 
 
 # Update image dimensions and color information
@@ -550,19 +630,18 @@ def update_image_info():
         f"{width} x {height} pixels | {original_mode}"
     )
 
-    # Determine the actual filtered image format
-    components = (
-        filtered_actor.GetInput()
-        .GetNumberOfScalarComponents()
-    )
-
+    # Determine the scientific output mode
     filtered_mode = (
-        "RGB" if components == 3 else "Grayscale"
+        "Grayscale"
+        if current_filter in ("Gabor", "Sobel")
+        else "RGB"
     )
 
     filtered_info.SetInput(
         f"{width} x {height} pixels | {filtered_mode}"
     )
+
+
 
 
 # STEP 17: Refresh the filtered image
@@ -583,6 +662,24 @@ def refresh_image():
     update_image_info()
 
     window.Render()
+
+
+# Update the intensity legend
+def update_intensity_legend():
+
+    if current_filter == "Gabor":
+
+        scalar_bar.SetTitle("Relative")
+        scalar_bar.SetVisibility(True)
+
+    elif current_filter == "Sobel":
+
+        scalar_bar.SetTitle("Edge")
+        scalar_bar.SetVisibility(True)
+
+    else:
+
+        scalar_bar.SetVisibility(False)
 
 
 
@@ -693,6 +790,7 @@ for slider in sliders.values():
     )
 
 
+
 # STEP 19: Show only the relevant sliders
 def update_controls():
 
@@ -720,11 +818,16 @@ def update_controls():
         radius_slider.EnabledOn()
         amount_slider.EnabledOn()
 
+    # Update the filter description
     status_text.SetInput(
-    filter_descriptions[current_filter]
+        "How this works: " + filter_descriptions[current_filter]
     )
 
+    # Update the intensity legend
+    update_intensity_legend()
+
     window.Render()
+
 
 
 # STEP 20: Reset all filter parameters
