@@ -436,7 +436,12 @@ filtered_title = add_text(
     0.5, 0.98, 24
 )
 
+# Style the image titles
+for heading in (original_title, filtered_title):
 
+    heading.GetTextProperty().SetBold(True)
+    heading.GetTextProperty().SetFontSize(22)
+    
 # Display image information
 original_info = add_text(
     left_renderer,
@@ -473,10 +478,27 @@ instructions = add_text(
     0.5, 0.76, 16
 )
 
-# Dynamic filter description
+
+# Create the filter explanation heading
+description_heading = add_text(
+    controls_renderer,
+    "How this works:",
+    0.5, 0.53, 15
+)
+
+description_heading.GetTextProperty().SetColor(
+    *THEME["accent"]
+)
+
+description_heading.GetTextProperty().SetBold(True)
+
+description_heading.GetTextProperty().SetJustificationToLeft()
+
+
+# Create the dynamic filter description
 status_text = add_text(
     controls_renderer,
-    "How this works: " + filter_descriptions[current_filter],
+    filter_descriptions[current_filter],
     0.5, 0.53, 15
 )
 
@@ -484,17 +506,52 @@ status_text.GetTextProperty().SetColor(
     *THEME["text_secondary"]
 )
 
+status_text.GetTextProperty().SetJustificationToLeft()
+
+
 # Step 3: Slider instructions
 slider_instructions = add_text(
     controls_renderer,
     "Step 3: Adjust the sliders and have fun!",
-    0.5, 0.44, 16
+    0.38, 0.44, 16
 )
 
 slider_instructions.GetTextProperty().SetColor(
     *THEME["text_primary"]
 )
 
+
+# Style the instructional headings
+for heading in (
+    image_instructions,
+    instructions,
+    slider_instructions
+):
+    heading.GetTextProperty().SetBold(True)
+    heading.GetTextProperty().SetFontSize(16)
+    heading.GetTextProperty().SetColor(
+        *THEME["text_primary"]
+    )
+
+# Step 4: Save instructions
+save_instructions = add_text(
+    controls_renderer,
+    "Step 4: Save your results",
+    0.85, 0.44, 16
+)
+
+save_instructions.GetTextProperty().SetBold(True)
+
+# Keyboard shortcut reminder
+save_hint = add_text(
+    controls_renderer,
+    "Shortcut: S",
+    0.85, 0.14, 12
+)
+
+save_hint.GetTextProperty().SetColor(
+    *THEME["text_secondary"]
+)
 
 # STEP 11: Create the application window
 window = vtk.vtkRenderWindow()
@@ -583,21 +640,21 @@ def create_slider(title, minimum, maximum,
     # Slider position
     representation.GetPoint1Coordinate().SetCoordinateSystemToNormalizedDisplay()
     representation.GetPoint1Coordinate().SetValue(
-        0.20, y_position
+        0.10, y_position
     )
 
     representation.GetPoint2Coordinate().SetCoordinateSystemToNormalizedDisplay()
     representation.GetPoint2Coordinate().SetValue(
-        0.80, y_position
+        0.66, y_position
     )
 
    
-    # Slider appearance
-    representation.SetSliderLength(0.025)
-    representation.SetSliderWidth(0.035)
-    representation.SetTubeWidth(0.008)
-    representation.SetEndCapLength(0.010)
-    representation.SetEndCapWidth(0.025)
+    # Modern slider dimensions
+    representation.SetSliderLength(0.018)
+    representation.SetSliderWidth(0.045)
+    representation.SetTubeWidth(0.015)
+    representation.SetEndCapLength(0.0)
+    representation.SetEndCapWidth(0.0)
 
     representation.SetTitleHeight(0.045)
     representation.SetLabelHeight(0.040)
@@ -851,6 +908,85 @@ def upload_image():
 
         root.destroy()
 
+
+
+# STEP 17D: Save the processed image
+def save_processed_image():
+
+    print("Opening save dialog...")
+
+    root = Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+
+    try:
+
+        # Generate a suggested filename
+        image_name = Path(image_path).stem
+
+        default_filename = (
+            f"{image_name}_{current_filter.lower()}.png"
+        )
+
+        # Ask the user where to save the image
+        save_path = filedialog.asksaveasfilename(
+            parent=root,
+            title="Save Processed Image",
+            initialfile=default_filename,
+            initialdir=str(Path.home()),
+            defaultextension=".png",
+            filetypes=[
+                ("PNG Image", "*.png"),
+                ("JPEG Image", "*.jpg"),
+                ("TIFF Image", "*.tiff")
+            ]
+        )
+
+        # Stop if the user cancels
+        if not save_path:
+            return
+
+        # Calculate the current filtered result
+        output = calculate_filter()
+
+        # Store grayscale responses as grayscale images
+        if current_filter in ("Gabor", "Sobel"):
+
+            if output.ndim == 3:
+                output = output[:, :, 0]
+
+        # Save the processed image
+        io.imsave(
+            save_path,
+            output,
+            check_contrast=False
+        )
+
+        print("Image saved:", save_path)
+
+        # Confirm successful export
+        messagebox.showinfo(
+            "Image Saved",
+            f"Your processed image was saved to:\n\n{save_path}",
+            parent=root
+        )
+
+    except Exception as error:
+
+        print("Save Error:", error)
+
+        messagebox.showerror(
+            "Save Error",
+            str(error),
+            parent=root
+        )
+
+    finally:
+
+        root.destroy()
+
+
+
 # STEP 18: Respond to slider adjustments
 def update_filter(obj, event):
 
@@ -874,6 +1010,52 @@ for slider in sliders.values():
 
 
 # STEP 19: Show only the relevant sliders
+
+
+# Center the explanation above Step 3
+def update_description_layout():
+
+    heading_size = [0.0, 0.0]
+    description_size = [0.0, 0.0]
+
+    description_heading.GetSize(
+        controls_renderer,
+        heading_size
+    )
+
+    status_text.GetSize(
+        controls_renderer,
+        description_size
+    )
+
+    viewport_width = controls_renderer.GetSize()[0]
+
+    if viewport_width <= 0:
+        return
+
+    gap = 8
+
+    total_width = (
+        heading_size[0]
+        + gap
+        + description_size[0]
+    )
+
+    # Align with Step 3 and the sliders
+    start_x = (viewport_width * 0.38) - (total_width / 2)
+
+    description_heading.SetPosition(
+        start_x / viewport_width,
+        0.53
+    )
+
+    status_text.SetPosition(
+        (start_x + heading_size[0] + gap)
+        / viewport_width,
+        0.53
+    )
+
+
 def update_controls():
 
     # Hide all sliders
@@ -900,10 +1082,12 @@ def update_controls():
         radius_slider.EnabledOn()
         amount_slider.EnabledOn()
 
-    # Update the filter description
+        # Update and center the filter explanation
     status_text.SetInput(
-        "How this works: " + filter_descriptions[current_filter]
+        filter_descriptions[current_filter]
     )
+
+    update_description_layout()
 
     # Update the intensity legend
     update_intensity_legend()
@@ -934,7 +1118,13 @@ def keyboard_callback(obj, event):
 
     key = obj.GetKeySym().lower()
 
+    # Save processed image using the S key
+    if key == "s":
+        save_processed_image()
+        return
+
     print("Key pressed:", key)
+
 
     if key == "1":
         current_filter = "Gabor"
@@ -970,6 +1160,7 @@ def keyboard_callback(obj, event):
 
     else:
         return
+    
 
     update_controls()
     refresh_image()
@@ -1081,6 +1272,18 @@ for name, position in filter_button_positions.items():
         0.65
     )
 
+# Create the save image button
+save_button = create_button(
+    "Save Image",
+    0.85,
+    0.31
+)
+
+# Give the save button a blue background
+save_button["background"].GetProperty().SetColor(
+    *THEME["button_active"]
+)
+
 
 # Highlight the selected image and filter
 def update_button_colors():
@@ -1153,6 +1356,13 @@ def mouse_callback(obj, event):
 
     x, y = interactor.GetEventPosition()
 
+    # Check whether the save button was clicked
+    if button_clicked(save_button, x, y):
+
+        save_processed_image()
+
+        return
+
     # Check image selection buttons
     for name, button in image_buttons.items():
 
@@ -1211,4 +1421,13 @@ update_button_colors()
 update_image_info()
 
 window.Render()
+
+# Keep the filter explanation centered when resizing
+def resize_description(obj, event):
+    update_description_layout()
+
+window.AddObserver(
+    "WindowResizeEvent",
+    resize_description
+)
 interactor.Start()
