@@ -1,5 +1,13 @@
-numpy
-matplotlib
-scikit-image
-pillow
-vtk
+
+# Core application dependencies
+numpy==2.5.5
+scikit-image==0.26.0
+vtk==9.7.2
+
+# Image input and export support
+pillow==13.0.0
+imageio==2.38.2
+tifffile==2026.11.26
+
+# Visualization and prototype support
+matplotlib==3.11.2
