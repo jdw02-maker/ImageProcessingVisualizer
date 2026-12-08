@@ -3,6 +3,7 @@
 .venv/
 .venv312/
 venv/
+.venv_test/
 
 # Python cache files
 __pycache__/
