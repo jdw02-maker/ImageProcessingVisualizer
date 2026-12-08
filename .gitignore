@@ -1,7 +1,23 @@
+
+# Python virtual environments
 .venv/
 .venv312/
 venv/
+
+# Python cache files
 __pycache__/
 *.pyc
+*.pyo
+
+# Local development settings
 .vscode/
 .env
+
+# Temporary testing and backup files
+vtk_gui_copy.py
+sharpen_test.py
+sharpen_result.png
+
+# Operating system files
+.DS_Store
+Thumbs.db
