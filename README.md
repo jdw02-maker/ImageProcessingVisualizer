@@ -460,15 +460,19 @@ The application is intended for educational exploration rather than clinical dia
 ## Contributors
 
 - Jazmyne Walker
-- [Team member name]
+- Catherine Chonai
+- Jaida Merritt 
 
-Individual contributions will be documented according to each team member's completed work.
 
 ## Image Credits
 
-- Apple image: [Source]
-- Tree image: [Source]
-- Pikachu image: [Source]
+- Apple image: (https://www.pinterest.com/pin/776800635750808514/)
+- Tree image: (https://stockcake.com/i/serene-willow-tree_595523_343263)
+<img width="680" height="53" alt="image" src="https://github.com/user-attachments/assets/2f491c9c-2dcb-4763-8a4e-683aae9598fb" />
+
+- Pikachu image: (https://pokemon-ash-pikachu-stronger-normal-best-battles-moments-listscreenrant.com//)
+<img width="1019" height="53" alt="image" src="https://github.com/user-attachments/assets/b165eabe-1fe1-476d-8668-1ca15e67d5cf" />
+
 
 Preset images are used for educational image processing demonstrations.
 
